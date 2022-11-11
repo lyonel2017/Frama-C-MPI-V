@@ -119,7 +119,8 @@ axiom IsIntMessage: forall src dst data_size t: int, pre: list int -> bool.
 
 predicate isIntBroadcast (p: protocol)
 
-axiom IsIntBroadcast: forall r data_size: int, pred: (list int -> bool), cont: (list int  -> protocol).
+axiom IsIntBroadcast:
+      forall r data_size: int, pred: (list int -> bool), cont: (list int  -> protocol).
       isIntBroadcast (IntBroadcast r data_size pred cont)
 
 (* -------------------------------------------------------------------- *)
@@ -319,7 +320,8 @@ axiom isScatter: forall root r count data_size : int, datatype mt : mpi_datatype
 (* --- isforReduce                                                  --- *)
 (* -------------------------------------------------------------------- *)
 
-predicate isforReduce (p: protocol) (root: int) (count: int) (datatype: mpi_datatype) (opera: mpi_op)
+predicate isforReduce (p: protocol) (root: int) (count: int)
+                      (datatype: mpi_datatype) (opera: mpi_op)
 
 axiom isReduce: forall root r count data_size: int, datatype mt : mpi_datatype, op opera : mpi_op.
       (*Well define session type*)
