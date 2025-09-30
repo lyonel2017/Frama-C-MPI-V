@@ -765,7 +765,7 @@ int MPI_Ssend(const void* buf, int count, MPI_Datatype datatype, int dest, int t
 
 /*@ requires in_mpi_section: priority == 1;
   @ requires is_comm_world: comm == MPI_COMM_WORLD; // limitation l1
-  @ requires source_in_world: 0 <= source < MPI_COMM_WORLD_size_ACSL; //|| source == MPI_ANY_SOURCE;
+  @ requires source_in_world: -1 <= source < MPI_COMM_WORLD_size_ACSL;
   @ requires source_is_not_me: source != MPI_COMM_WORLD_rank_ACSL;
   @ requires tag_is_not_neg: 0 <= tag; //|| tag == MPI_ANY_TAG;
   @ requires count_is_not_neg: 0 <= count;

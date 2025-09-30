@@ -21,6 +21,7 @@
 module MPI_Protocol
 
 use frama_c_wp.vlist.Vlist
+use set.Fset
 (* use list.List *)
 
 type mpi_datatype =
@@ -48,6 +49,7 @@ val constant size : int
 
 type protocol =
   | IntMessage int int int int (list int -> bool)
+  | Notdet (fset int) int int (list int -> bool)
   | IntBroadcast int int (list int -> bool) (list int  -> protocol)
   | IntGhostBroadcast int int (list int -> bool) (list int  -> protocol)
   | Gather int int mpi_datatype
@@ -56,7 +58,6 @@ type protocol =
   | Allgather int mpi_datatype
   | Allreduce int mpi_datatype mpi_op
   | Foreach int int (int -> protocol)
-  | If bool protocol protocol  (* remove *)
   | Seq protocol protocol
   | Skip
 
@@ -198,7 +199,7 @@ axiom isforIntSend: forall dest count tag : int, src dst data_size t: int,
       (*Well define session type*)
       0 <= src /\ src < size /\ 0 <= dst /\ dst < size /\ dst <> src /\
       (*Typecheck IntSend*)
-      src = rank /\ dest = dst /\ data_size = count /\ tag = t (*/\ pre data*) ->
+      src = rank /\ dest = dst /\ data_size = count /\ tag = t ->
       isMessageforIntSend (IntMessage src dst data_size t pre) dest count tag data
 
 (* --- isPredIntMessage                                             --- *)
@@ -219,8 +220,7 @@ predicate isMessageforIntRecv (p:protocol) (source: int) (count: int) (tag: int)
 
 axiom isforIntRecv: forall source count tag: int, src dst data_size t: int, pre: list int -> bool.
       (*Well define session type*)
-      0 <= src /\ src < size /\ 0 <= dst /\ dst < size /\ dst <> src /\
-      (*Check is Message for IntSend *)
+      -1 <= src /\ src < size /\ 0 <= dst /\ dst < size /\ dst <> src /\
       (*Typecheck IntRecv*)
       src = source /\ dst = rank /\ data_size = count /\ tag = t  ->
       isMessageforIntRecv (IntMessage src dst data_size t pre) source count tag
@@ -366,10 +366,6 @@ axiom simpl_seq_1: forall p: protocol. simpl(Seq Skip p) = p
 
 axiom simpl_seq_2: forall p: protocol. simpl(Seq p Skip) = p
 
-axiom simp_if_true: forall b:bool, p1 p2: protocol. b -> simpl(If b p1 p2) = p1
-
-axiom simp_if_false: forall b:bool, p1 p2: protocol. not b -> simpl(If b p1 p2) = p2
-
 axiom simpl_intmessage: forall source dest data_size tag: int, pre: (list int -> bool).
       (*Well define session type*)
       0 <= source /\ source < size /\  0 <= dest /\ dest < size /\ dest <> source /\
@@ -386,6 +382,50 @@ axiom simpl_foreach_2: forall low high: int, body: (int -> protocol).
       simpl(Foreach low high body) = Skip
 
 axiom simpl_Skip: simpl(Skip) = Skip
+
+(* | Nonedet "(int -> bool) the different source; why3 set, " int "the target *)
+
+  (* A nondet can be skip if the current participant is not in the set *)
+
+  (* Nondet can be merge and splited; require multiset *)
+
+  (* Two ghost function to extract a IntMessage from the nondet:
+     1. Participant side: Check if the participent is in the set; generate a Intmessage
+        from participent to target and remove the nonedet
+     2. Target side: Check if the cardinale is positive and is
+        the target; generate a Intmessage from -1 to target , if cardiant is empty replace by skip*)
+
+axiom simpl_notdet_send_skip:
+      forall dest data_size tag: int, s: (fset int), pre: (list int -> bool).
+      (*Well define session type*)
+      0 <= dest < size /\ forall x: int, 0 <= mem x s < size /\
+      (*The message does not concern rank*)
+      rank <> dest /\ not (mem rank s) ->
+      simpl(Notdet s dest data_size tag pre) = Skip
+
+axiom simpl_notdet_send: forall dest data_size tag: int, s: (fset int), pre: (list int -> bool).
+      (*Well define session type*)
+      0 <= dest < size /\ forall x: int, 0 <= mem x s < size /\
+      (*The message concern rank*)
+      rank <> dest /\ mem rank s ->
+      simpl(Notdet s dest data_size tag pre) =
+      Seq (IntMessage rank dest data_size tag pre) (Notdet (remove rank s) dest data_size tag pre)
+
+axiom simpl_nodet_recv_skip:
+      forall dest data_size tag: int, s: (fset int), pre: (list int -> bool).
+      (*Well define session type*)
+      0 <= dest < size /\ forall x: int, 0 <= mem x s < size /\
+      (*The message does not concern rank*)
+      rank == dest /\ cardinal s = 0 ->
+      simpl(Notdet s dest data_size tag pre) = Skip
+
+axiom simpl_notdet_recv: forall dest data_size tag: int, s: (fset int), pre: (list int -> bool).
+      (*Well define session type*)
+      0 <= dest < size /\ forall x: int, 0 <= mem x s < size /\
+      (*The message concern rank*)
+      rank == dest /\ cardinal s > 0 ->
+      simpl(Nodet s dest data_size tag pre) =
+      Seq(IntMessage -1 dest data_size tag pre) (Nondet (remove (pick s) s) dest data_size tag pre)
 
 (* -------------------------------------------------------------------- *)
 (* --- FSimpl                                                       --- *)
@@ -416,7 +456,7 @@ axiom split_foreach: forall low high c: int, body: (int -> protocol).
 (*       split (Foreach low high body) c = Seq (Foreach low c body) (Foreach low high body) *)
 
 (* -------------------------------------------------------------------- *)
-(* --- Split_right                                                  --- *)
+(* --- Split_right                                                  --- *) (* ???????????????????????????????????????????????????????????  *)
 (* -------------------------------------------------------------------- *)
 
 function split_right (p: protocol) (c : int): protocol
